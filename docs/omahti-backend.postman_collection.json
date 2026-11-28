@@ -1,0 +1,464 @@
+{
+  "info": {
+    "name": "OmahTI Backend API",
+    "description": "REST API with JWT authentication and role-based authorisation.\n\nHOW TO USE\n1. Set the base_url variable (default http://localhost:8080).\n2. Press Run collection -- every request runs in order and checks itself.\n\nOr click through them top to bottom. Register creates an account with a unique email on every run, and Login saves the token into a collection variable, so the protected requests work without copying anything by hand.\n\nThe failure cases (duplicate email, bad input, wrong password, unknown email, SQL injection, forged token) are part of the collection on purpose: they are what shows the API is actually safe.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080", "type": "string" },
+    { "key": "email", "value": "", "type": "string" },
+    { "key": "email_upper", "value": "", "type": "string" },
+    { "key": "password", "value": "supersecret123", "type": "string" },
+    { "key": "token", "value": "", "type": "string" },
+    { "key": "user_id", "value": "", "type": "string" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "1. GET /api/health",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": { "raw": "{{base_url}}/api/health", "host": ["{{base_url}}"], "path": ["api", "health"] },
+        "description": "Is the API up, and can it reach the database? Returns 503 if PostgreSQL is unreachable, so a hosting platform notices when the API is running but useless."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('database is reachable', () => {",
+              "  pm.expect(pm.response.json().database).to.eql('ok');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. POST /api/auth/register",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/register",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "register"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "description": "Creates an account.\n\nname: 2-100 characters\nemail: must look like an email, max 255, stored trimmed and lowercased\npassword: 8-72 characters (72 is bcrypt's limit)\n\nNote the role in the reply: everyone is created as \"user\".\n\nThe email is generated fresh on every run, so the collection can be run as many times as you like without clearing the database."
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// A unique email per run, so re-running the collection never collides",
+              "// with the account the previous run created.",
+              "const email = 'budi+' + Date.now() + '@example.com';",
+              "pm.collectionVariables.set('email', email);",
+              "pm.collectionVariables.set('email_upper', email.toUpperCase());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', () => pm.response.to.have.status(201));",
+              "",
+              "const user = pm.response.json().user;",
+              "pm.test('the email was stored lowercased', () => {",
+              "  pm.expect(user.email).to.eql(pm.collectionVariables.get('email').toLowerCase());",
+              "});",
+              "pm.test('role is user', () => pm.expect(user.role).to.eql('user'));",
+              "pm.test('the password hash is never returned', () => {",
+              "  pm.expect(pm.response.text()).to.not.include('password');",
+              "});",
+              "",
+              "pm.collectionVariables.set('user_id', user.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. POST /api/auth/register (duplicate email -> 409)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/register",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "register"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Budi Lain\",\n  \"email\": \"{{email_upper}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "description": "The same email as request 2, but in CAPITALS. It still counts as taken, because emails are stored lowercased. PostgreSQL's UNIQUE rule is what refuses it -- not a lookup in Go, which could race with another signup happening at the same moment."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 409', () => pm.response.to.have.status(409));",
+              "pm.test('the reason is explained', () => {",
+              "  pm.expect(pm.response.json().error).to.include('already registered');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. POST /api/auth/register (bad input -> 400)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/register",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "register"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"X\",\n  \"email\": \"not-an-email\",\n  \"password\": \"short\"\n}"
+        },
+        "description": "Every field is wrong: the name is too short, the email is not an address, the password is under 8 characters. The reply names the first problem found."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 400', () => pm.response.to.have.status(400));",
+              "pm.test('there is an error message', () => {",
+              "  pm.expect(pm.response.json().error).to.be.a('string').and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. POST /api/auth/login",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "description": "Returns the token to send as `Authorization: Bearer <token>`. This request saves it into the token variable automatically, and the collection's auth setting uses that variable, so the requests below just work."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "",
+              "const body = pm.response.json();",
+              "pm.test('a token came back', () => {",
+              "  pm.expect(body.token).to.be.a('string').and.not.empty;",
+              "});",
+              "pm.test('it says when it expires', () => {",
+              "  pm.expect(body.expires_at).to.be.a('string').and.not.empty;",
+              "});",
+              "",
+              "pm.collectionVariables.set('token', body.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. POST /api/auth/login (wrong password -> 401)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"definitely-wrong\"\n}"
+        },
+        "description": "A real account, the wrong password. Compare this reply with the next request -- they are word for word identical, on purpose."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', () => pm.response.to.have.status(401));",
+              "pm.test('the message is generic', () => {",
+              "  pm.expect(pm.response.json().error).to.eql('email or password is wrong');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. POST /api/auth/login (unknown email -> the same 401)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"nobody@example.com\",\n  \"password\": \"{{password}}\"\n}"
+        },
+        "description": "An email with no account at all. The reply is identical to request 6, which means nobody can use this endpoint to work out which email addresses are registered here."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', () => pm.response.to.have.status(401));",
+              "pm.test('same message as a wrong password', () => {",
+              "  pm.expect(pm.response.json().error).to.eql('email or password is wrong');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. POST /api/auth/login (SQL injection attempt)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/auth/login",
+          "host": ["{{base_url}}"],
+          "path": ["api", "auth", "login"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"' OR 1=1 --\",\n  \"password\": \"anything\"\n}"
+        },
+        "description": "The classic injection, which on a vulnerable API would log you in as the first user in the table.\n\nEvery query here uses placeholders ($1, $2) and the values travel to PostgreSQL separately from the query text, so this is only ever a string to compare against -- never SQL to run. The lookup simply finds nothing."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('refused with 401', () => pm.response.to.have.status(401));",
+              "pm.test('no token was handed out', () => {",
+              "  pm.expect(pm.response.text()).to.not.include('token');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "9. GET /api/me",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "description": "The account behind the token. Uses the collection's bearer auth, which reads the token variable that request 5 saved."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('it is the account we logged in as', () => {",
+              "  pm.expect(String(pm.response.json().user.id)).to.eql(String(pm.collectionVariables.get('user_id')));",
+              "});",
+              "pm.test('the password hash is never returned', () => {",
+              "  pm.expect(pm.response.text()).to.not.include('password');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. GET /api/me (no token -> 401)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "description": "No Authorization header at all."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', () => pm.response.to.have.status(401));",
+              "pm.test('the body is JSON with an error field', () => {",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. GET /api/me (forged token -> 401)",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJvbWFodGktYmFja2VuZCIsInN1YiI6IjEiLCJyb2xlIjoiYWRtaW4iLCJleHAiOjk5OTk5OTk5OTl9.",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "description": "A hand-written token with no signature at all -- its header says \"alg\": \"none\" -- claiming to be user 1 with the admin role. Paste it into jwt.io and you can read it: a JWT is not encrypted, only encoded.\n\nIt is refused because the API accepts only HS256 tokens signed with its own secret. Trusting \"none\" is a real and common vulnerability; this is the check for it."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.test('status is 401', () => pm.response.to.have.status(401));"]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. GET /api/admin/users (as a plain user -> 403)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/admin/users?page=1&per_page=20",
+          "host": ["{{base_url}}"],
+          "path": ["api", "admin", "users"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "per_page", "value": "20" }
+          ]
+        },
+        "description": "This is the difference between 401 and 403.\n\nThe token is valid, so you ARE authenticated -- but your role is \"user\", so you are NOT authorised. 401 means \"I do not know who you are\"; 403 means \"I know who you are, and no\".\n\nTo see the 200 instead, make yourself an admin:\n  UPDATE users SET role = 'admin' WHERE email = '<the email from request 2>';\nthen run request 5 again -- the role lives inside the token, so an older token still says user."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 as a plain user, 200 once promoted to admin', () => {",
+              "  pm.expect([200, 403]).to.include(pm.response.code);",
+              "});",
+              "",
+              "if (pm.response.code === 403) {",
+              "  console.log('403 Forbidden -- correct for a plain user.');",
+              "} else {",
+              "  pm.test('a paginated list came back', () => {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.users).to.be.an('array');",
+              "    pm.expect(body.total).to.be.a('number');",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. PATCH /api/admin/users/{id}/role",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": {
+          "raw": "{{base_url}}/api/admin/users/{{user_id}}/role",
+          "host": ["{{base_url}}"],
+          "path": ["api", "admin", "users", "{{user_id}}", "role"]
+        },
+        "body": { "mode": "raw", "raw": "{\n  \"role\": \"admin\"\n}" },
+        "description": "The only way the admin role is ever granted -- which is why registration ignores a \"role\" field in the body.\n\nAdmins only, so as a plain user this is a 403. As an admin it is a 200, unless you point it at yourself with role \"user\": an admin cannot remove their own admin role, because that could leave nobody able to administer anything."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('403 as a plain user; 200 or 400 as an admin', () => {",
+              "  pm.expect([200, 400, 403]).to.include(pm.response.code);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. GET /api/does-not-exist (-> 404 JSON)",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/api/does-not-exist",
+          "host": ["{{base_url}}"],
+          "path": ["api", "does-not-exist"]
+        },
+        "description": "Unknown routes answer with JSON as well, so a client never has to deal with Go's default plain-text 404."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 404', () => pm.response.to.have.status(404));",
+              "pm.test('the body is JSON with an error field', () => {",
+              "  pm.expect(pm.response.json().error).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

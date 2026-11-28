@@ -1,0 +1,19 @@
+# Secrets -- never commit a real environment file
+.env
+.env.local
+*.pem
+
+# Build output. These are anchored with a leading slash: a bare "api" would also
+# match the cmd/api source directory.
+/bin/
+/tmp/
+/api
+
+# Test and coverage artefacts
+coverage.out
+coverage.html
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
