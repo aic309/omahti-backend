@@ -1,159 +1,120 @@
 # OmahTI Backend API
 
-A RESTful API in Go with PostgreSQL, JWT authentication and role-based authorisation.
+A REST API built with Go and PostgreSQL. People can register and log in, and admins can manage other users' roles.
 
-Submission for the **OmahTI Backend Open Recruitment 2026** assignment.
+Made for the OmahTI Backend Open Recruitment 2026 assignment.
 
 **Live API:** https://omahti-backend.onrender.com
-**Health check:** https://omahti-backend.onrender.com/api/health
 
 ```bash
 curl https://omahti-backend.onrender.com/api/health
 ```
 
-Hosted on Render's free tier, so the first request after a quiet period takes
-about 50 seconds while the service wakes up. Every request after that is fast.
+It runs on Render's free plan. If nobody has used it for a while, the first request takes about 50 seconds while it wakes up. After that it's fast.
 
-## What the assignment asked for, and where it is
+## What's inside
 
-| Requirement | Where |
+| The assignment asked for | What I did |
 | --- | --- |
-| RESTful API in Go | `cmd/api`, `internal/handler` -- standard library `net/http`, no framework |
-| Uses a DBMS | PostgreSQL through [pgx](https://github.com/jackc/pgx); schema in `internal/database/migrations` |
-| Authentication | JWT bearer tokens, bcrypt passwords -- `internal/auth` |
-| Security (anti SQL injection etc.) | parameterised SQL, role checks, hidden password hash, body size limit, CORS allow list -- see [Security](#security) |
-| Testing | `go test ./...` -- 51 test cases |
-| API documentation | this file, plus a Postman collection in [`docs/`](docs/) |
-| Deployment | Live at https://omahti-backend.onrender.com (`Dockerfile` + `render.yaml`) |
+| A REST API in Go | Plain `net/http`, no web framework |
+| A database | PostgreSQL. The table is created automatically when the app starts |
+| Authentication | Log in to get a JWT token. Passwords are hashed with bcrypt |
+| Security | Safe SQL queries, role checks, size limits, a CORS allow list (details [below](#security)) |
+| Testing and API docs | 51 tests, this README, and a Postman collection in [`docs/`](docs/) |
+| Deployment | Live on Render |
 
-Four dependencies, on purpose: `pgx` (PostgreSQL), `golang-jwt` (tokens),
-`x/crypto` (bcrypt), `godotenv` (reading `.env` locally).
+Only four libraries are used: `pgx` (PostgreSQL), `golang-jwt` (tokens), `x/crypto` (bcrypt) and `godotenv` (reads `.env`).
 
-## Running it
+## Run it yourself
+
+You need Go 1.27+ and PostgreSQL.
 
 ```bash
-# 1. You need Go 1.27+ and PostgreSQL running
+make db-create          # create the databases
+cp .env.example .env    # then fill in DATABASE_URL and JWT_SECRET
+make run                # start the API on port 8080
+```
 
-# 2. Create the databases (the second is only for the tests)
-make db-create
+Make a secret for `JWT_SECRET` with `openssl rand -base64 48`.
 
-# 3. Configure
-cp .env.example .env
-#    edit DATABASE_URL, and generate a secret with:
-#    openssl rand -base64 48
+Check that it works:
 
-# 4. Start it. The schema is created automatically on the first run.
-make run
-
-# 5. Check
+```bash
 curl localhost:8080/api/health
 ```
 
-```
-make help     show every command
-make run      start the API
-make test     run the tests
-make check    format, vet and test
-make build    compile to bin/api
-make db-reset drop and recreate the local databases
-```
+Other commands: `make test` runs the tests, `make build` builds the app, `make help` lists everything.
 
-## Project structure
+## How the code is organised
 
 ```
-cmd/api/main.go                  read settings, open the database, migrate, serve
+cmd/api/main.go      starts everything
 internal/
-  config/                        environment variables -> Config struct
-  models/                        plain structs matching the tables; no logic
-  auth/                          bcrypt passwords, JWT issue and verify
-  database/                      connection pool, migration runner
-    migrations/001_init.sql      the schema, embedded into the binary
-  repository/                    the only SQL in the project
-  middleware/                    token check, role check, CORS
-  handler/                       decode, validate, reply; routes.go lists every endpoint
-docs/                            Postman collection
-Dockerfile                       deployment image
+  config/            reads settings from environment variables
+  models/            the data shapes (a User)
+  auth/              password hashing and tokens
+  database/          database connection and migrations
+  repository/        all the SQL lives here
+  middleware/        token check, admin check, CORS
+  handler/           the endpoints (routes.go lists all of them)
+docs/                Postman collection
 ```
 
-### How a request flows
+This is what happens to a request:
 
 ```
 request
-  │
-  ├─ CORS                is this website allowed to call us?       middleware/cors.go
-  ├─ ServeMux            which endpoint is this?                   handler/routes.go
-  ├─ RequireAuth         is the token valid?    -> 401              middleware/auth.go
-  ├─ RequireAdmin        is this user an admin? -> 403              middleware/auth.go
-  ├─ Handler             check the fields, call the repository     handler/*.go
-  ├─ Repository          run the SQL                               repository/*.go
-  └─ PostgreSQL
+  → CORS          is this website allowed to call us?
+  → router        which endpoint is this?
+  → RequireAuth   is the token valid?        (if not: 401)
+  → RequireAdmin  is this user an admin?     (if not: 403)
+  → handler       check the input, ask the repository
+  → repository    run the SQL
+  → PostgreSQL
 ```
 
-Two rules keep the layers honest:
-
-- **a handler never writes SQL** -- it calls a repository method
-- **a repository never touches HTTP** -- it takes values and returns structs
-
-So all the SQL sits in one package, which makes it easy to audit for injection,
-and all the status codes sit in another, which makes the API's behaviour easy to
-check.
+There are two simple rules. A **handler never writes SQL**, and a **repository never touches HTTP**. That keeps all the SQL in one place, so it's easy to check that it's safe.
 
 ## Database
 
-```sql
-users (
-    id            BIGSERIAL PRIMARY KEY,
-    name          TEXT NOT NULL,
-    email         TEXT NOT NULL UNIQUE,     -- stored lowercased
-    password_hash TEXT NOT NULL,            -- bcrypt, never returned by the API
-    role          TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-)
-```
+There is one table, `users`:
 
-Two rules are enforced by the database itself, not only by the Go code, so a bug
-in the application cannot get around them: `UNIQUE` on the email and the `CHECK`
-on the role.
+| Column | Notes |
+| --- | --- |
+| `id` | auto-numbered |
+| `name` | required |
+| `email` | must be unique, stored in lowercase |
+| `password_hash` | the bcrypt hash. It is never sent back by the API |
+| `role` | either `user` or `admin`, and `user` by default |
+| `created_at`, `updated_at` | timestamps |
 
-Migrations are plain `.sql` files, embedded in the binary and applied on
-startup, each inside a transaction and recorded in `schema_migrations` so it runs
-exactly once. Adding `002_something.sql` is all it takes to extend the schema.
+The database itself enforces that emails are unique and that role can only be `user` or `admin`. So even a bug in the Go code can't break those rules.
+
+The table is created by a `.sql` file in `internal/database/migrations/`. It runs when the app starts, and each file only ever runs once. To change the database later, add a new file such as `002_something.sql`.
 
 ## Endpoints
 
-Base URL: `https://omahti-backend.onrender.com` (or `http://localhost:8080`
-when running it yourself). 🔒 needs a token, 👑 needs the admin role.
+Base URL: `https://omahti-backend.onrender.com` (or `http://localhost:8080` if you run it yourself).
 
-| Method | Path | Access | What it does |
+| Method | Path | Who can use it | What it does |
 | --- | --- | --- | --- |
-| `GET` | `/api/health` | public | Service and database status |
-| `POST` | `/api/auth/register` | public | Create an account |
-| `POST` | `/api/auth/login` | public | Get a token |
-| `GET` | `/api/me` | 🔒 | The account behind the token |
-| `GET` | `/api/admin/users` | 🔒 👑 | List users, paginated |
-| `PATCH` | `/api/admin/users/{id}/role` | 🔒 👑 | Change someone's role |
+| GET | `/api/health` | anyone | Checks the API and database are working |
+| POST | `/api/auth/register` | anyone | Create an account |
+| POST | `/api/auth/login` | anyone | Get a token |
+| GET | `/api/me` | logged in | Shows your own account |
+| GET | `/api/admin/users` | admins | Lists all users |
+| PATCH | `/api/admin/users/{id}/role` | admins | Changes a user's role |
 
-Errors always look the same, so a client has one shape to handle:
+"Logged in" means sending your token in a header:
 
-```json
-{ "error": "email or password is wrong" }
+```
+Authorization: Bearer <token>
 ```
 
-| Status | When |
-| --- | --- |
-| `400` | a field is missing or invalid, or the JSON is broken |
-| `401` | no token, a bad token, or wrong login details |
-| `403` | valid token, but your role is not allowed |
-| `404` | no such endpoint, or no such user |
-| `409` | the email is already registered |
-| `413` | request body over 1 MB |
-| `500` | something broke on our side (details are logged, never sent) |
-
-### `POST /api/auth/register`
+### Register
 
 ```bash
-curl -X POST localhost:8080/api/auth/register \
+curl -X POST https://omahti-backend.onrender.com/api/auth/register \
   -H 'Content-Type: application/json' \
   -d '{
     "name": "Budi Santoso",
@@ -162,13 +123,9 @@ curl -X POST localhost:8080/api/auth/register \
   }'
 ```
 
-| Field | Rules |
-| --- | --- |
-| `name` | required, 2-100 characters |
-| `email` | required, valid address, max 255; trimmed and lowercased |
-| `password` | required, 8-72 characters (72 is bcrypt's limit) |
+Rules: `name` is 2 to 100 characters, `email` must be a real-looking address, and `password` is 8 to 72 characters.
 
-`201 Created`:
+Response (`201 Created`):
 
 ```json
 {
@@ -178,24 +135,23 @@ curl -X POST localhost:8080/api/auth/register \
     "name": "Budi Santoso",
     "email": "budi@example.com",
     "role": "user",
-    "created_at": "2026-11-20T19:38:02.1174+07:00",
-    "updated_at": "2026-11-20T19:38:02.1174+07:00"
+    "created_at": "2026-11-20T19:38:02+07:00",
+    "updated_at": "2026-11-20T19:38:02+07:00"
   }
 }
 ```
 
-Everyone is created as `"user"`. Sending `"role": "admin"` in the body changes
-nothing -- the handler ignores it.
+Everyone starts as a `user`. If you send `"role": "admin"` in the request, it is ignored.
 
-### `POST /api/auth/login`
+### Login
 
 ```bash
-curl -X POST localhost:8080/api/auth/login \
+curl -X POST https://omahti-backend.onrender.com/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{ "email": "budi@example.com", "password": "supersecret123" }'
 ```
 
-`200 OK`:
+Response (`200 OK`):
 
 ```json
 {
@@ -205,25 +161,19 @@ curl -X POST localhost:8080/api/auth/login \
 }
 ```
 
-Send it as a header on the protected endpoints:
+The token lasts 24 hours. A wrong password and an unknown email both get the same message: `email or password is wrong`.
 
-```
-Authorization: Bearer <token>
-```
-
-A wrong password and an unknown email give the identical `401`, so this endpoint
-cannot be used to find out which emails are registered.
-
-### `GET /api/me`
+### Me
 
 ```bash
-curl localhost:8080/api/me -H "Authorization: Bearer <token>"
+curl https://omahti-backend.onrender.com/api/me \
+  -H "Authorization: Bearer <token>"
 ```
 
-### `GET /api/admin/users`
+### List users (admin)
 
 ```bash
-curl "localhost:8080/api/admin/users?page=1&per_page=20" \
+curl "https://omahti-backend.onrender.com/api/admin/users?page=1&per_page=20" \
   -H "Authorization: Bearer <admin token>"
 ```
 
@@ -231,69 +181,56 @@ curl "localhost:8080/api/admin/users?page=1&per_page=20" \
 { "users": [ ... ], "page": 1, "per_page": 20, "total": 42 }
 ```
 
-`per_page` is capped at 100, so nobody can ask for the whole table at once.
+`per_page` can't be more than 100.
 
-### `PATCH /api/admin/users/{id}/role`
+### Change a role (admin)
 
 ```bash
-curl -X PATCH localhost:8080/api/admin/users/2/role \
+curl -X PATCH https://omahti-backend.onrender.com/api/admin/users/2/role \
   -H "Authorization: Bearer <admin token>" \
   -H 'Content-Type: application/json' \
   -d '{ "role": "admin" }'
 ```
 
-The role must be `"user"` or `"admin"`. An admin cannot remove their own admin
-role, which would otherwise risk leaving nobody able to administer the system.
+The role must be `user` or `admin`. An admin can't remove their own admin role, so the system can't end up with no admin.
 
 ### Making the first admin
 
-Nobody can register as an admin, so the first one is promoted by hand:
+Nobody can sign up as an admin, so you make the first one by hand in the database:
 
 ```sql
 UPDATE users SET role = 'admin' WHERE email = 'you@example.com';
 ```
 
-Then log in again: the role travels inside the token, so an older token still
-says `user`.
+Then log in again. The role is stored inside the token, so an old token still says `user`.
+
+### Errors
+
+Every error looks the same:
+
+```json
+{ "error": "email or password is wrong" }
+```
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Something in your request is missing or invalid |
+| 401 | No token, a bad token, or wrong login details |
+| 403 | You're logged in, but you're not allowed to do this |
+| 404 | That endpoint or user doesn't exist |
+| 409 | That email is already registered |
+| 413 | The request is bigger than 1 MB |
+| 500 | A problem on the server's side (the details go to the logs, not to you) |
 
 ## Security
 
-**SQL injection.** Every query uses placeholders (`$1`, `$2`) and the values go
-to PostgreSQL separately from the query text, so input is always data and never
-code. Nothing is concatenated into SQL anywhere. All of it lives in
-`internal/repository`, so this is checkable by reading one package. A test
-registers a user named `Budi'); DROP TABLE users; --` and confirms the name is
-stored literally and the table survives.
-
-**Passwords.** bcrypt, which salts every hash -- so two identical passwords get
-different hashes -- and is deliberately slow to compute. The field is tagged
-`json:"-"`, so the hash cannot appear in a reply even if a handler returns the
-whole struct by mistake.
-
-**Tokens.** HS256 JWTs. The verifier pins the accepted algorithm, so the classic
-forgery of a token saying `"alg": "none"` is rejected instead of trusted. An
-issuer and an expiry are both required. There is a test for each of: tampered
-signature, token signed with a different secret, expired token, `alg: none`, and
-a token with no signature at all.
-
-**Authorisation is separate from authentication.** `RequireAuth` proves who you
-are (401 if it fails). `RequireAdmin` decides whether you may (403 if it fails).
-A logged-in ordinary user hitting an admin endpoint gets a 403, not a 404 or a
-500.
-
-**No self-promotion.** The role is set by the server at registration, never read
-from the request body, so adding `"role": "admin"` to the JSON does nothing.
-There is a test for exactly this.
-
-**Account enumeration.** Login answers identically for an unknown email and for
-a wrong password.
-
-**Other.** Request bodies capped at 1 MB; CORS is an explicit allow list with no
-wildcard; internal errors are logged server-side and answered with a plain
-`500`, so no database details or file paths ever reach the client; the HTTP
-server sets read, write and idle timeouts so a slow client cannot tie up
-connections; shutdown is graceful, so a deploy does not cut off requests that are
-mid-flight.
+- **SQL injection.** Every query uses placeholders (`$1`, `$2`), so user input is treated as plain data and never as SQL. Nothing is ever glued into a query. There's a test that registers a user named `Budi'); DROP TABLE users; --`. The name is saved as ordinary text and the table is fine.
+- **Passwords.** Hashed with bcrypt, which adds a random salt and is deliberately slow. The hash is never included in any response.
+- **Tokens.** Signed JWTs (HS256) with an expiry. The server only accepts its own signing method, so a fake token claiming `"alg": "none"` is rejected. Tests cover tampered, expired, unsigned and wrongly-signed tokens.
+- **401 vs 403.** 401 means "I don't know who you are". 403 means "I know who you are, and you can't do this". A normal user calling an admin endpoint gets a 403.
+- **No making yourself admin.** The server decides the role when you register and ignores any `role` you send. Only an existing admin can change it.
+- **Same login message.** A wrong password and an unknown email get the same error message, so the response text doesn't reveal whether an email has an account.
+- **Other protections.** Request bodies are limited to 1 MB. CORS only allows listed websites. Server errors are logged but only a generic message is sent back. The server has timeouts so slow connections can't hog it, and it shuts down gracefully.
 
 ## Tests
 
@@ -301,52 +238,39 @@ mid-flight.
 make test
 ```
 
-51 test cases, in two groups:
+There are 51 test cases:
 
-- **`internal/auth`** -- unit tests: bcrypt hashing and salting, the 72-byte
-  limit, and every way a token can be invalid.
-- **`internal/handler`** -- the real router against a real PostgreSQL database,
-  with requests sent through `httptest`: registration and each validation rule,
-  duplicate emails (including a different capitalisation), login, `/api/me`, the
-  401-versus-403 distinction on the admin endpoints, role changes, the injection
-  attempt, the JSON 404, and the CORS allow list.
+- **`internal/auth`** tests password hashing and every way a token can be invalid.
+- **`internal/handler`** sends real requests through the real router into a real PostgreSQL database. It covers registering, input checks, duplicate emails, login, `/api/me`, 401 vs 403, role changes, the SQL injection attempt, the JSON 404 and CORS.
 
-The handler tests use a real database rather than a fake one because what is
-worth testing here -- the `UNIQUE` email rule, the role `CHECK`, whether an
-injection attempt is treated as data -- only exists in PostgreSQL. They need
-`TEST_DATABASE_URL` and skip without it, so `go test ./...` still works on a
-fresh clone.
+The handler tests use a real database because the rules worth testing (unique email, the role check, injection) live in PostgreSQL. They need `TEST_DATABASE_URL` in your `.env`. Without it they're skipped.
 
 ## Postman
 
-Import [`docs/omahti-backend.postman_collection.json`](docs/omahti-backend.postman_collection.json).
+1. In Postman, choose **Import** and pick [`docs/omahti-backend.postman_collection.json`](docs/omahti-backend.postman_collection.json).
+2. `base_url` is already set to the live API. Change it to `http://localhost:8080` to test your own copy.
+3. Press **Run collection**. All 14 requests run in order and check themselves.
 
-Set `base_url`, then run **Register** followed by **Login** -- the token is saved
-into a collection variable, so the protected requests work with no copying.
-Every request has tests attached, so **Run Collection** exercises the whole API
-at once. The failure cases are included too: duplicate email, bad input, wrong
-password, unknown email, an injection attempt and a forged token.
+Register uses a new email on every run, so you can run it as many times as you like. Login saves the token automatically, so the later requests don't need any copying.
+
+The collection also tries things that should fail: a duplicate email, bad input, a wrong password, an unknown email, a SQL injection attempt and a forged token.
 
 ## Deployment
 
-Deployed at **https://omahti-backend.onrender.com**, from `render.yaml`:
-pushing to `main` rebuilds and redeploys automatically, and the SQL migrations
-run on startup, so no separate deploy step is needed.
+The API is deployed on Render using `render.yaml`. Every push to `main` rebuilds and redeploys it, and the database table is created on startup, so there are no extra steps.
 
-Any platform that runs a container or a Go binary works. The binary needs only
-these environment variables:
+To run it somewhere else, set these environment variables:
 
-```
-DATABASE_URL     required
-JWT_SECRET       required, 32+ characters
-PORT             defaults to 8080
-TOKEN_TTL        defaults to 24h
-BCRYPT_COST      defaults to 10
-CORS_ALLOWED_ORIGINS
-```
+| Variable | Notes |
+| --- | --- |
+| `DATABASE_URL` | required |
+| `JWT_SECRET` | required, at least 32 characters |
+| `PORT` | default 8080 |
+| `TOKEN_TTL` | default 24h |
+| `BCRYPT_COST` | default 10 |
+| `CORS_ALLOWED_ORIGINS` | websites allowed to call the API |
 
-Migrations run on startup, so a fresh database needs no extra step, and
-`/api/health` is ready to serve as the platform's health check.
+With Docker:
 
 ```bash
 docker build -t omahti-backend .
