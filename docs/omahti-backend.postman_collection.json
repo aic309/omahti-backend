@@ -34,6 +34,11 @@
       "key": "user_id",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "role",
+      "value": "",
+      "type": "string"
     }
   ],
   "auth": {
@@ -141,7 +146,8 @@
               "  pm.expect(pm.response.text()).to.not.include('password');",
               "});",
               "",
-              "pm.collectionVariables.set('user_id', user.id);"
+              "pm.collectionVariables.set('user_id', user.id);",
+              "pm.collectionVariables.set('role', user.role);"
             ]
           }
         }
@@ -283,7 +289,8 @@
               "  pm.expect(body.expires_at).to.be.a('string').and.not.empty;",
               "});",
               "",
-              "pm.collectionVariables.set('token', body.token);"
+              "pm.collectionVariables.set('token', body.token);",
+              "pm.collectionVariables.set('role', body.user.role);"
             ]
           }
         }
@@ -555,7 +562,7 @@
             }
           ]
         },
-        "description": "This is the difference between 401 and 403.\n\nThe token is valid, so you ARE authenticated -- but your role is \"user\", so you are NOT authorised. 401 means \"I do not know who you are\"; 403 means \"I know who you are, and no\".\n\nTo see the 200 instead, make yourself an admin:\n  UPDATE users SET role = 'admin' WHERE email = '<the email from request 2>';\nthen run request 5 again -- the role lives inside the token, so an older token still says user."
+        "description": "This is the difference between 401 and 403.\n\nThe token is valid, so you ARE authenticated -- but a plain user is NOT authorised. 401 means \"I do not know who you are\"; 403 means \"I know who you are, and no\".\n\nThe test checks your role: a plain user must get exactly 403, an admin must get exactly 200.\n\nTo see the admin path, make yourself an admin in the database:\n  UPDATE users SET role = 'admin' WHERE email = '<your email>';\nthen run request 5 again -- the role lives inside the token, so an old token still says user."
       },
       "event": [
         {
@@ -563,18 +570,16 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('403 as a plain user, 200 once promoted to admin', () => {",
-              "  pm.expect([200, 403]).to.include(pm.response.code);",
-              "});",
-              "",
-              "if (pm.response.code === 403) {",
-              "  console.log('403 Forbidden -- correct for a plain user.');",
-              "} else {",
+              "const role = pm.collectionVariables.get('role');",
+              "if (role === 'admin') {",
+              "  pm.test('an admin gets 200', () => pm.response.to.have.status(200));",
               "  pm.test('a paginated list came back', () => {",
               "    const body = pm.response.json();",
               "    pm.expect(body.users).to.be.an('array');",
               "    pm.expect(body.total).to.be.a('number');",
               "  });",
+              "} else {",
+              "  pm.test('a plain user gets 403', () => pm.response.to.have.status(403));",
               "}"
             ]
           }
@@ -616,9 +621,12 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test('403 as a plain user; 200 or 400 as an admin', () => {",
-              "  pm.expect([200, 400, 403]).to.include(pm.response.code);",
-              "});"
+              "const role = pm.collectionVariables.get('role');",
+              "if (role === 'admin') {",
+              "  pm.test('an admin gets 200', () => pm.response.to.have.status(200));",
+              "} else {",
+              "  pm.test('a plain user gets 403', () => pm.response.to.have.status(403));",
+              "}"
             ]
           }
         }
