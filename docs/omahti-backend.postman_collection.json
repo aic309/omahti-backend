@@ -1,28 +1,69 @@
 {
   "info": {
     "name": "OmahTI Backend API",
-    "description": "REST API with JWT authentication and role-based authorisation.\n\nHOW TO USE\n1. Set the base_url variable (default http://localhost:8080).\n2. Press Run collection -- every request runs in order and checks itself.\n\nOr click through them top to bottom. Register creates an account with a unique email on every run, and Login saves the token into a collection variable, so the protected requests work without copying anything by hand.\n\nThe failure cases (duplicate email, bad input, wrong password, unknown email, SQL injection, forged token) are part of the collection on purpose: they are what shows the API is actually safe.",
+    "description": "REST API with JWT authentication and role-based authorisation.\n\nHOW TO USE\n1. base_url already points at the live API (https://omahti-backend.onrender.com). Change it to http://localhost:8080 to test a local copy. The first request may take ~50s while the free-tier service wakes up.\n2. Press Run collection -- every request runs in order and checks itself.\n\nOr click through them top to bottom. Register creates an account with a unique email on every run, and Login saves the token into a collection variable, so the protected requests work without copying anything by hand.\n\nThe failure cases (duplicate email, bad input, wrong password, unknown email, SQL injection, forged token) are part of the collection on purpose: they are what shows the API is actually safe.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "base_url", "value": "http://localhost:8080", "type": "string" },
-    { "key": "email", "value": "", "type": "string" },
-    { "key": "email_upper", "value": "", "type": "string" },
-    { "key": "password", "value": "supersecret123", "type": "string" },
-    { "key": "token", "value": "", "type": "string" },
-    { "key": "user_id", "value": "", "type": "string" }
+    {
+      "key": "base_url",
+      "value": "https://omahti-backend.onrender.com",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "email_upper",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "supersecret123",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "user_id",
+      "value": "",
+      "type": "string"
+    }
   ],
   "auth": {
     "type": "bearer",
-    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
       "name": "1. GET /api/health",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
-        "url": { "raw": "{{base_url}}/api/health", "host": ["{{base_url}}"], "path": ["api", "health"] },
+        "url": {
+          "raw": "{{base_url}}/api/health",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        },
         "description": "Is the API up, and can it reach the database? Returns 503 if PostgreSQL is unreachable, so a hosting platform notices when the API is running but useless."
       },
       "event": [
@@ -43,13 +84,26 @@
     {
       "name": "2. POST /api/auth/register",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/register",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "register"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -96,13 +150,26 @@
     {
       "name": "3. POST /api/auth/register (duplicate email -> 409)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/register",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "register"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -128,13 +195,26 @@
     {
       "name": "4. POST /api/auth/register (bad input -> 400)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/register",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "register"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "register"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -160,13 +240,26 @@
     {
       "name": "5. POST /api/auth/login",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/login",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "login"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -199,13 +292,26 @@
     {
       "name": "6. POST /api/auth/login (wrong password -> 401)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/login",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "login"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -231,13 +337,26 @@
     {
       "name": "7. POST /api/auth/login (unknown email -> the same 401)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/login",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "login"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -263,13 +382,26 @@
     {
       "name": "8. POST /api/auth/login (SQL injection attempt)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/auth/login",
-          "host": ["{{base_url}}"],
-          "path": ["api", "auth", "login"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -296,7 +428,16 @@
       "name": "9. GET /api/me",
       "request": {
         "method": "GET",
-        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "url": {
+          "raw": "{{base_url}}/api/me",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "me"
+          ]
+        },
         "description": "The account behind the token. Uses the collection's bearer auth, which reads the token variable that request 5 saved."
       },
       "event": [
@@ -320,9 +461,20 @@
     {
       "name": "10. GET /api/me (no token -> 401)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
-        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "url": {
+          "raw": "{{base_url}}/api/me",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "me"
+          ]
+        },
         "description": "No Authorization header at all."
       },
       "event": [
@@ -354,7 +506,16 @@
           ]
         },
         "method": "GET",
-        "url": { "raw": "{{base_url}}/api/me", "host": ["{{base_url}}"], "path": ["api", "me"] },
+        "url": {
+          "raw": "{{base_url}}/api/me",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "me"
+          ]
+        },
         "description": "A hand-written token with no signature at all -- its header says \"alg\": \"none\" -- claiming to be user 1 with the admin role. Paste it into jwt.io and you can read it: a JWT is not encrypted, only encoded.\n\nIt is refused because the API accepts only HS256 tokens signed with its own secret. Trusting \"none\" is a real and common vulnerability; this is the check for it."
       },
       "event": [
@@ -362,7 +523,9 @@
           "listen": "test",
           "script": {
             "type": "text/javascript",
-            "exec": ["pm.test('status is 401', () => pm.response.to.have.status(401));"]
+            "exec": [
+              "pm.test('status is 401', () => pm.response.to.have.status(401));"
+            ]
           }
         }
       ]
@@ -373,11 +536,23 @@
         "method": "GET",
         "url": {
           "raw": "{{base_url}}/api/admin/users?page=1&per_page=20",
-          "host": ["{{base_url}}"],
-          "path": ["api", "admin", "users"],
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "users"
+          ],
           "query": [
-            { "key": "page", "value": "1" },
-            { "key": "per_page", "value": "20" }
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "per_page",
+              "value": "20"
+            }
           ]
         },
         "description": "This is the difference between 401 and 403.\n\nThe token is valid, so you ARE authenticated -- but your role is \"user\", so you are NOT authorised. 401 means \"I do not know who you are\"; 403 means \"I know who you are, and no\".\n\nTo see the 200 instead, make yourself an admin:\n  UPDATE users SET role = 'admin' WHERE email = '<the email from request 2>';\nthen run request 5 again -- the role lives inside the token, so an older token still says user."
@@ -410,13 +585,29 @@
       "name": "13. PATCH /api/admin/users/{id}/role",
       "request": {
         "method": "PATCH",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": {
           "raw": "{{base_url}}/api/admin/users/{{user_id}}/role",
-          "host": ["{{base_url}}"],
-          "path": ["api", "admin", "users", "{{user_id}}", "role"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "users",
+            "{{user_id}}",
+            "role"
+          ]
         },
-        "body": { "mode": "raw", "raw": "{\n  \"role\": \"admin\"\n}" },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"admin\"\n}"
+        },
         "description": "The only way the admin role is ever granted -- which is why registration ignores a \"role\" field in the body.\n\nAdmins only, so as a plain user this is a 403. As an admin it is a 200, unless you point it at yourself with role \"user\": an admin cannot remove their own admin role, because that could leave nobody able to administer anything."
       },
       "event": [
@@ -436,12 +627,19 @@
     {
       "name": "14. GET /api/does-not-exist (-> 404 JSON)",
       "request": {
-        "auth": { "type": "noauth" },
+        "auth": {
+          "type": "noauth"
+        },
         "method": "GET",
         "url": {
           "raw": "{{base_url}}/api/does-not-exist",
-          "host": ["{{base_url}}"],
-          "path": ["api", "does-not-exist"]
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "does-not-exist"
+          ]
         },
         "description": "Unknown routes answer with JSON as well, so a client never has to deal with Go's default plain-text 404."
       },

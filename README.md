@@ -4,6 +4,16 @@ A RESTful API in Go with PostgreSQL, JWT authentication and role-based authorisa
 
 Submission for the **OmahTI Backend Open Recruitment 2026** assignment.
 
+**Live API:** https://omahti-backend.onrender.com
+**Health check:** https://omahti-backend.onrender.com/api/health
+
+```bash
+curl https://omahti-backend.onrender.com/api/health
+```
+
+Hosted on Render's free tier, so the first request after a quiet period takes
+about 50 seconds while the service wakes up. Every request after that is fast.
+
 ## What the assignment asked for, and where it is
 
 | Requirement | Where |
@@ -14,7 +24,7 @@ Submission for the **OmahTI Backend Open Recruitment 2026** assignment.
 | Security (anti SQL injection etc.) | parameterised SQL, role checks, hidden password hash, body size limit, CORS allow list -- see [Security](#security) |
 | Testing | `go test ./...` -- 51 test cases |
 | API documentation | this file, plus a Postman collection in [`docs/`](docs/) |
-| Deployment | `Dockerfile`, every setting from an environment variable, `/api/health` |
+| Deployment | Live at https://omahti-backend.onrender.com (`Dockerfile` + `render.yaml`) |
 
 Four dependencies, on purpose: `pgx` (PostgreSQL), `golang-jwt` (tokens),
 `x/crypto` (bcrypt), `godotenv` (reading `.env` locally).
@@ -112,7 +122,8 @@ exactly once. Adding `002_something.sql` is all it takes to extend the schema.
 
 ## Endpoints
 
-Base URL: `http://localhost:8080`. 🔒 needs a token, 👑 needs the admin role.
+Base URL: `https://omahti-backend.onrender.com` (or `http://localhost:8080`
+when running it yourself). 🔒 needs a token, 👑 needs the admin role.
 
 | Method | Path | Access | What it does |
 | --- | --- | --- | --- |
@@ -317,6 +328,10 @@ at once. The failure cases are included too: duplicate email, bad input, wrong
 password, unknown email, an injection attempt and a forged token.
 
 ## Deployment
+
+Deployed at **https://omahti-backend.onrender.com**, from `render.yaml`:
+pushing to `main` rebuilds and redeploys automatically, and the SQL migrations
+run on startup, so no separate deploy step is needed.
 
 Any platform that runs a container or a Go binary works. The binary needs only
 these environment variables:
